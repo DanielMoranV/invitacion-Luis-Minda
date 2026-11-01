@@ -122,7 +122,7 @@
     "artista": "Fonseca",
     "titulo": "Qué suerte tenerte",
     "archivo": "/audio/fonseca-que-suerte-tenerte.mp3",
-    "inicioSegundos": 35
+    "inicioSegundos": 0
   },
   "config": {
     "regalos": "oculto",

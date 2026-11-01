@@ -17,6 +17,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, setLogLevel,
+  addDoc, serverTimestamp, Timestamp,
 } from 'firebase/firestore';
 
 // Cada rechazo esperado imprime un PERMISSION_DENIED de gRPC. Son la prueba
@@ -244,6 +245,131 @@ await prueba('rechaza `pases` fuera de rango (21)', () =>
 
 await prueba('acepta `pases` en 1', () =>
   assertSucceeds(setDoc(ruta(novio, 'pases-uno-x9'), { ...invitadoBase, pases: 1 })));
+
+console.log('\nGALERÍA DE LA BODA\n');
+
+const HORA = 3600 * 1000;
+const configGaleria = (cambios = {}) =>
+  entorno.withSecurityRulesDisabled((ctx) =>
+    setDoc(doc(ctx.firestore(), 'bodas', BODA, 'config', 'galeria'), {
+      activa: true,
+      desde: Timestamp.fromMillis(Date.now() - HORA),
+      hasta: Timestamp.fromMillis(Date.now() + HORA),
+      ...cambios,
+    }));
+
+const archivos = (db) => collection(db, 'bodas', BODA, 'galeria');
+const archivo = () => ({
+  publicId: `galeria/${BODA}/abc123_XY`,
+  tipo: 'foto',
+  formato: 'jpg',
+  bytes: 800000,
+  ancho: 1600,
+  alto: 1200,
+  nombre: 'Tía Rosa',
+  creadoEn: serverTimestamp(),
+});
+
+await configGaleria();
+
+await prueba('el anónimo registra una foto con la galería abierta', () =>
+  assertSucceeds(addDoc(archivos(anonimo), archivo())));
+
+await prueba('el anónimo registra un video con duración', () =>
+  assertSucceeds(addDoc(archivos(anonimo), { ...archivo(), tipo: 'video', formato: 'mp4', duracion: 41.5 })));
+
+await prueba('acepta sin nombre', () => {
+  const { nombre, ...sinNombre } = archivo();
+  return assertSucceeds(addDoc(archivos(anonimo), sinNombre));
+});
+
+await prueba('cualquiera puede ver la galería (lista y documento)', async () => {
+  await assertSucceeds(getDocs(archivos(anonimo)));
+});
+
+await prueba('NO puede editar un archivo ya registrado', async () => {
+  const ref = await addDoc(archivos(anonimo), archivo());
+  await assertFails(updateDoc(ref, { nombre: 'Otro' }));
+});
+
+await prueba('NO puede borrar un archivo', async () => {
+  const ref = await addDoc(archivos(anonimo), archivo());
+  await assertFails(deleteDoc(ref));
+});
+
+await prueba('un ajeno con sesión tampoco puede borrar', async () => {
+  const ref = await addDoc(archivos(anonimo), archivo());
+  await assertFails(deleteDoc(doc(ajeno, ref.path)));
+});
+
+await prueba('los novios sí pueden borrar', async () => {
+  const ref = await addDoc(archivos(anonimo), archivo());
+  await assertSucceeds(deleteDoc(doc(novio, ref.path)));
+});
+
+await prueba('rechaza public_id de otra carpeta', () =>
+  assertFails(addDoc(archivos(anonimo), { ...archivo(), publicId: 'otra/cosa' })));
+
+await prueba('rechaza public_id con caracteres raros', () =>
+  assertFails(addDoc(archivos(anonimo), { ...archivo(), publicId: `galeria/${BODA}/../x` })));
+
+await prueba('rechaza tipo desconocido', () =>
+  assertFails(addDoc(archivos(anonimo), { ...archivo(), tipo: 'documento' })));
+
+await prueba('rechaza más de 60 MB', () =>
+  assertFails(addDoc(archivos(anonimo), { ...archivo(), bytes: 60000001 })));
+
+await prueba('rechaza nombre de más de 60 caracteres', () =>
+  assertFails(addDoc(archivos(anonimo), { ...archivo(), nombre: 'x'.repeat(61) })));
+
+await prueba('rechaza campos inventados', () =>
+  assertFails(addDoc(archivos(anonimo), { ...archivo(), basura: 'x' })));
+
+await prueba('rechaza una fecha de creación falsificada', () =>
+  assertFails(addDoc(archivos(anonimo), { ...archivo(), creadoEn: Timestamp.fromMillis(0) })));
+
+await configGaleria({ activa: false });
+await prueba('con el interruptor apagado NO se puede registrar', () =>
+  assertFails(addDoc(archivos(anonimo), archivo())));
+
+await configGaleria({
+  desde: Timestamp.fromMillis(Date.now() + HORA),
+  hasta: Timestamp.fromMillis(Date.now() + 2 * HORA),
+});
+await prueba('antes del rango NO se puede registrar', () =>
+  assertFails(addDoc(archivos(anonimo), archivo())));
+
+await configGaleria({
+  desde: Timestamp.fromMillis(Date.now() - 2 * HORA),
+  hasta: Timestamp.fromMillis(Date.now() - HORA),
+});
+await prueba('después del rango NO se puede registrar', () =>
+  assertFails(addDoc(archivos(anonimo), archivo())));
+
+await prueba('con la galería cerrada se sigue viendo lo ya subido', () =>
+  assertSucceeds(getDocs(archivos(anonimo))));
+
+await entorno.clearFirestore();
+await prueba('sin documento de configuración todo queda cerrado', () =>
+  assertFails(addDoc(archivos(anonimo), archivo())));
+
+await entorno.withSecurityRulesDisabled((ctx) =>
+  setDoc(doc(ctx.firestore(), 'bodas', BODA), { owners: [UID_NOVIO, UID_NOVIA] }));
+await prueba('los novios pueden editar el rango y el interruptor', () =>
+  assertSucceeds(
+    setDoc(doc(novio, 'bodas', BODA, 'config', 'galeria'), {
+      activa: true,
+      desde: Timestamp.fromMillis(Date.now()),
+      hasta: Timestamp.fromMillis(Date.now() + HORA),
+    })));
+
+await prueba('un invitado NO puede abrir la galería por su cuenta', () =>
+  assertFails(
+    setDoc(doc(anonimo, 'bodas', BODA, 'config', 'galeria'), {
+      activa: true,
+      desde: Timestamp.fromMillis(0),
+      hasta: Timestamp.fromMillis(Date.now() + 100 * HORA),
+    })));
 
 await entorno.cleanup();
 

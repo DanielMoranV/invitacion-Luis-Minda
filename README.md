@@ -30,6 +30,11 @@ Con las dos líneas del emulador puestas, nada toca datos reales.
 **Para crear el proyecto en Firebase desde cero: [`docs/firebase-setup.md`](docs/firebase-setup.md).**
 Todo cabe en el plan gratuito; no hace falta tarjeta.
 
+## Galería de recuerdos
+
+`/galeria` (el QR de las mesas): los invitados suben fotos, videos y audios y se ven en vivo.
+Guía de puesta en marcha: [`docs/galeria.md`](docs/galeria.md).
+
 ## Invitados y confirmaciones
 
 Los invitados viven en `bodas/{BODA_ID}/invitados/{slug}`. El slug es el

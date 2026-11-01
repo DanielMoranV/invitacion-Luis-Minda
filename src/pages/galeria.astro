@@ -1,0 +1,15 @@
+---
+import Base from '../layouts/Base.astro';
+import GaleriaEnVivo from '../components/GaleriaEnVivo.astro';
+import { fotos } from '../fotos';
+import evento from '../content/evento.json';
+
+// Página a la que lleva el QR de las mesas. Es estática: la galería se arma
+// en el navegador con Firestore (vista en vivo) y Cloudinary (archivos).
+const titulo = `Recuerdos — ${evento.novios.display}`;
+const descripcion = 'Sube tus fotos, videos y audios de la boda y mira los de todos al instante.';
+---
+
+<Base titulo={titulo} descripcion={descripcion} ogImagen={fotos.luisMinda.src} noIndex>
+  <GaleriaEnVivo />
+</Base>

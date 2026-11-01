@@ -7,6 +7,17 @@ service cloud.firestore {
         && request.auth.uid in get(/databases/$(database)/documents/bodas/$(boda)).data.owners;
     }
 
+    // Galería de la boda: las subidas solo se registran con la galería abierta.
+    // Los novios la abren, la cierran y fijan el rango en config/galeria
+    // ({ activa: bool, desde: timestamp, hasta: timestamp }). Sin ese documento,
+    // get() falla y todo queda cerrado.
+    function galeriaAbierta(boda) {
+      let c = get(/databases/$(database)/documents/bodas/$(boda)/config/galeria).data;
+      return c.activa == true
+        && request.time >= c.desde
+        && request.time <= c.hasta;
+    }
+
     match /bodas/{boda} {
       // Nadie del lado público lee este documento: la invitación solo accede a
       // la subcolección de invitados. Y con lectura abierta cualquiera podría
@@ -18,6 +29,37 @@ service cloud.firestore {
       match /config/{documento} {
         allow get: if true;
         allow write: if esDuenio(boda);
+      }
+
+      // Archivos que suben los invitados desde /galeria. El archivo vive en
+      // Cloudinary; aquí solo queda su registro, que es lo que alimenta la
+      // vista en vivo. Nadie puede editarlo, y solo los novios pueden borrarlo.
+      match /galeria/{item} {
+        allow get, list: if true;
+        allow create: if galeriaAbierta(boda)
+          && request.resource.data.keys().hasOnly([
+               'publicId','tipo','formato','nombre','bytes','ancho','alto',
+               'duracion','creadoEn'
+             ])
+          && request.resource.data.keys().hasAll(['publicId','tipo','formato','bytes','creadoEn'])
+          && request.resource.data.publicId is string
+          && request.resource.data.publicId.size() <= 200
+          && request.resource.data.publicId.matches('^galeria/' + boda + '/[A-Za-z0-9_-]+$')
+          && request.resource.data.tipo in ['foto','video','audio']
+          && request.resource.data.formato is string
+          && request.resource.data.formato.size() <= 10
+          && request.resource.data.bytes is int
+          && request.resource.data.bytes > 0
+          && request.resource.data.bytes <= 60000000
+          && request.resource.data.creadoEn == request.time
+          && (!('nombre' in request.resource.data)
+              || request.resource.data.nombre == null
+              || (request.resource.data.nombre is string
+                  && request.resource.data.nombre.size() <= 60))
+          && (!('ancho' in request.resource.data) || request.resource.data.ancho is int)
+          && (!('alto' in request.resource.data) || request.resource.data.alto is int)
+          && (!('duracion' in request.resource.data) || request.resource.data.duracion is number);
+        allow delete: if esDuenio(boda);
       }
 
       match /invitados/{invitado} {

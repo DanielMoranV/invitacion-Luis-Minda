@@ -1,0 +1,19 @@
+# Worker de la galería: firma las subidas a Cloudinary solo si los novios
+# tienen la galería abierta. Guía: docs/galeria.md
+name = "galeria-luis-minda"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+BODA_ID = "luis-minda"
+FIREBASE_PROJECT_ID = "<tu-project-id>"
+# La misma apiKey pública del sitio (PUBLIC_FIREBASE_API_KEY). No es secreta.
+FIREBASE_API_KEY = "<tu-api-key>"
+CLOUDINARY_CLOUD_NAME = "<tu-cloud-name>"
+# Es el "API Key" de Cloudinary, que tampoco es el secreto.
+CLOUDINARY_API_KEY = "<tu-cloudinary-api-key>"
+# Dominios desde los que se puede pedir una firma, separados por comas.
+ALLOWED_ORIGINS = "https://luisyminda.web.app,http://localhost:4321"
+
+# El secreto NO va aquí. Se carga con:
+#   npx wrangler secret put CLOUDINARY_API_SECRET

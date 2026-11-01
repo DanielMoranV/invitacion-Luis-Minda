@@ -21,3 +21,4 @@ functions/node_modules/
 # Fotos descartadas por la pareja: no van al sitio, no hace falta que
 # queden para siempre en el historial de git.
 img/descartadas/
+qr-galeria.*

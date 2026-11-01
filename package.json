@@ -18,7 +18,7 @@
     "@fontsource/marcellus": "^5.1.0",
     "@fontsource/parisienne": "^5.1.0",
     "astro": "^5.6.1",
-    "firebase": "^12.18.0",
+    "firebase": "^12.19.0",
     "preact": "^10.29.8",
     "sharp": "^0.33.5",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"

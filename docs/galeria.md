@@ -89,11 +89,17 @@ Firestore › `bodas` › `luis-minda` › `config` › documento **`galeria`**:
 
 ### 5. El QR
 
+Los novios lo descargan desde el panel: pestaña **Galería › Descargar PNG**
+(1.200 × 1.200 px). El enlace sale del dominio desde el que se abre el panel;
+se puede editar si hay un dominio propio.
+
+Por línea de comandos, si hace falta también el SVG para imprenta:
+
 ```bash
 npm run qr -- https://TU-DOMINIO/galeria
 ```
 
-Genera `qr-galeria.svg` (para imprenta) y `qr-galeria.png`. Prueba el QR con
+Genera `qr-galeria.svg` y `qr-galeria.png`. Prueba el QR con
 tu propio teléfono antes de imprimir.
 
 ## Después de la boda

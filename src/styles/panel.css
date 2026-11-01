@@ -393,3 +393,28 @@
 .importar__botones { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .aviso--ok { background: #e4efe5; border-color: rgba(56, 118, 60, .35); color: var(--ok); }
+
+/* ── Pestañas ───────────────────────────────────────────── */
+
+.panel__pestanas { display: flex; gap: 4px; margin-left: 14px; }
+.panel__pestana {
+  padding: 6px 12px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--suave);
+}
+.panel__pestana--activa { color: var(--acento); border-bottom-color: var(--acento); font-weight: 600; }
+
+/* ── QR de la galería ───────────────────────────────────── */
+
+.galeria-qr { max-width: 460px; display: grid; gap: 14px; }
+.galeria-qr__titulo { margin: 0; font-size: 18px; font-weight: 600; }
+.galeria-qr__nota { margin: 0; font-size: 14px; color: var(--suave); }
+.galeria-qr__nota--pie { font-size: 12px; color: var(--tenue); }
+.galeria-qr__vista { display: grid; place-items: center; min-height: 240px; }
+.galeria-qr__canvas { border: 1px solid var(--borde); border-radius: 6px; }
+.galeria-qr__vacio { color: var(--tenue); font-size: 13px; }
+.galeria-qr__acciones { display: flex; flex-wrap: wrap; gap: 8px; }

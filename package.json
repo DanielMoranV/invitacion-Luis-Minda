@@ -19,6 +19,7 @@
     "@fontsource/cormorant-garamond": "^5.1.0",
     "@fontsource/marcellus": "^5.1.0",
     "@fontsource/parisienne": "^5.1.0",
+    "@types/qrcode": "^1.5.6",
     "astro": "^7.4.4",
     "firebase": "^13.1.0",
     "preact": "^10.29.8",

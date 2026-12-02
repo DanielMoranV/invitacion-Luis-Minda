@@ -246,6 +246,22 @@ export async function confirmarAMano(slug: string, estado: Estado, asistentes: n
   });
 }
 
+/** Cierre de lista: marca como "no asiste" a varios pendientes de una vez. */
+export async function declinarEnLote(slugs: string[]) {
+  const db = obtenerDb();
+  for (let i = 0; i < slugs.length; i += 400) {
+    const lote = writeBatch(db);
+    for (const slug of slugs.slice(i, i + 400)) {
+      lote.update(documento(slug), {
+        estado: 'declinado',
+        asistentes: 0,
+        confirmadoEn: serverTimestamp(),
+      });
+    }
+    await lote.commit();
+  }
+}
+
 export async function volverAPendiente(slug: string) {
   await updateDoc(documento(slug), {
     estado: 'pendiente',

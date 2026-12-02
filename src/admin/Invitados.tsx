@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import {
   escucharInvitados, crearInvitado, editarInvitado, borrarInvitado,
-  marcarEnviado, desmarcarEnviado, marcarRecordado, desmarcarRecordado, confirmarAMano, volverAPendiente,
+  marcarEnviado, desmarcarEnviado, marcarRecordado, desmarcarRecordado, confirmarAMano, volverAPendiente, declinarEnLote,
   escucharCuentas, guardarCuentas, alternarRegaloInvitado, debeIncluirCuentas,
   avisoAlGuardar, PASES_POR_DEFECTO, CUENTAS_POR_DEFECTO,
   type Invitado, type Estado, type CuentasBancarias,
@@ -52,6 +52,8 @@ const DIAS_ULTIMO_AVISO = 7;
 const MS_DIA = 86_400_000;
 const limiteTexto = evento.fecha.limiteConfirmacion;
 const limiteFecha = new Date(evento.fecha.limiteConfirmacionIso);
+/** El cierre de lista se habilita desde las 00:00 del día del límite. */
+const aperturaCierre = new Date(limiteFecha.getTime() - MS_DIA + 1000);
 
 const telefonoWa = (t: string | null) => {
   let tel = (t ?? '').replace(/[^\d]/g, '');
@@ -107,6 +109,7 @@ export function Invitados() {
   const [mostrarAlta, setMostrarAlta] = useState(false);
   const [mostrarImportar, setMostrarImportar] = useState(false);
   const [mostrarCuentas, setMostrarCuentas] = useState(false);
+  const [mostrarCierre, setMostrarCierre] = useState(false);
 
   useEffect(() => {
     const cancelarInvitados = escucharInvitados(
@@ -275,6 +278,11 @@ export function Invitados() {
             {gruposAbiertos.size === porGrupo.length ? 'Colapsar todo' : 'Expandir todo'}
           </button>
         )}
+        {Date.now() >= aperturaCierre.getTime() && resumen.pendientes > 0 && (
+          <button class="btn btn--peligro" onClick={() => setMostrarCierre(true)}>
+            Cerrar lista
+          </button>
+        )}
         <button
           class="btn"
           onClick={() => { setMostrarCuentas(true); setMostrarAlta(false); setMostrarImportar(false); }}
@@ -298,6 +306,12 @@ export function Invitados() {
           grupos={grupos}
           alCerrar={() => setMostrarCuentas(false)}
           alGuardar={guardarCuentas}
+        />
+      )}
+      {mostrarCierre && (
+        <CerrarLista
+          pendientes={lista.filter((i) => i.estado === 'pendiente')}
+          alCerrar={() => setMostrarCierre(false)}
         />
       )}
       {mostrarAlta && <FormularioAlta cuentas={cuentas} alCerrar={() => setMostrarAlta(false)} />}
@@ -667,6 +681,97 @@ function FormularioEdicion({
         <button class="btn btn--pequeno" type="button" onClick={alCerrar}>Cancelar</button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Cierre de lista: todos los pendientes salen marcados, y se desmarca a quien
+ * haya confirmado por otro medio. Quien nunca recibió la invitación sale sin
+ * marcar: no tiene sentido darlo por ausente si nunca supo de la boda.
+ */
+function CerrarLista({ pendientes, alCerrar }: { pendientes: Invitado[]; alCerrar: () => void }) {
+  const [elegidos, setElegidos] = useState<Set<string>>(
+    () => new Set(pendientes.filter((i) => i.envios > 0).map((i) => i.slug)),
+  );
+  const [confirmando, setConfirmando] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState('');
+
+  const alternar = (slug: string) =>
+    setElegidos((prev) => {
+      const sig = new Set(prev);
+      if (sig.has(slug)) sig.delete(slug); else sig.add(slug);
+      return sig;
+    });
+
+  const aplicar = async () => {
+    setGuardando(true);
+    setError('');
+    try {
+      await declinarEnLote([...elegidos]);
+      alCerrar();
+    } catch (e) {
+      setError(avisoAlGuardar(e));
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <div class="tarjeta alta-caja">
+      <p>
+        <strong>Cerrar la lista.</strong> Se marcará como <em>no asiste</em> a los
+        pendientes que dejes seleccionados. Desmarca a quien haya confirmado por
+        otro medio.
+      </p>
+      <div class="alta__botones" style="margin: 8px 0;">
+        <button class="btn btn--pequeno btn--fantasma" onClick={() => setElegidos(new Set(pendientes.map((i) => i.slug)))}>
+          Marcar todos
+        </button>
+        <button class="btn btn--pequeno btn--fantasma" onClick={() => setElegidos(new Set())}>
+          Ninguno
+        </button>
+        <span class="conteo">{elegidos.size} de {pendientes.length} seleccionados</span>
+      </div>
+      <ul class="filas" style="max-height: 340px; overflow: auto;">
+        {pendientes.map((i) => (
+          <li class="fila">
+            <label class="controles__casilla" style="padding: 8px 4px; display: flex; gap: 8px; align-items: center;">
+              <input type="checkbox" checked={elegidos.has(i.slug)} onChange={() => alternar(i.slug)} />
+              <span>
+                {i.nombre}
+                {i.grupo && <span class="fila__grupo"> · {i.grupo}</span>}
+                {i.envios === 0 && <span class="fila__grupo"> · invitación sin enviar</span>}
+                {i.recordatorios > 0 && <span class="fila__enviado"> 🔔 ×{i.recordatorios}</span>}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {error && <p class="campo__error">{error}</p>}
+      {confirmando ? (
+        <div class="fila__enlinea">
+          <span class="fila__enlinea-texto">
+            Se marcarán <strong>{elegidos.size}</strong> invitados como que no asisten.
+            Podrás devolver a cualquiera a pendiente desde su fila.
+          </span>
+          <button class="btn btn--pequeno btn--peligro" disabled={guardando} onClick={aplicar}>
+            {guardando ? 'Guardando…' : 'Sí, marcar'}
+          </button>
+          <button class="btn btn--pequeno" disabled={guardando} onClick={() => setConfirmando(false)}>Volver</button>
+        </div>
+      ) : (
+        <div class="alta__botones">
+          <button
+            class="btn btn--pequeno btn--peligro"
+            disabled={elegidos.size === 0}
+            onClick={() => setConfirmando(true)}
+          >
+            Marcar {elegidos.size} como no asisten
+          </button>
+          <button class="btn btn--pequeno" onClick={alCerrar}>Cancelar</button>
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import {
   escucharInvitados, crearInvitado, editarInvitado, borrarInvitado,
-  marcarEnviado, desmarcarEnviado, confirmarAMano, volverAPendiente,
+  marcarEnviado, desmarcarEnviado, marcarRecordado, desmarcarRecordado, confirmarAMano, volverAPendiente,
   escucharCuentas, guardarCuentas, alternarRegaloInvitado, debeIncluirCuentas,
   avisoAlGuardar, PASES_POR_DEFECTO, CUENTAS_POR_DEFECTO,
   type Invitado, type Estado, type CuentasBancarias,
 } from './datos';
 import { Importar } from './Importar';
 import { ConfigurarCuentas } from './ConfigurarCuentas';
+import evento from '../content/evento.json';
 
 const ESTADOS: Record<Estado, string> = {
   pendiente: 'Pendiente',
@@ -43,6 +44,53 @@ function mensajeWhatsApp(inv: Invitado) {
   );
 }
 
+/** Días mínimos entre dos recordatorios al mismo invitado, para no insistir. */
+const DIAS_ENTRE_RECORDATORIOS = 5;
+/** Desde estos días antes del cierre (o tras dos recordatorios) el tono pasa a "último aviso". */
+const DIAS_ULTIMO_AVISO = 7;
+
+const MS_DIA = 86_400_000;
+const limiteTexto = evento.fecha.limiteConfirmacion;
+const limiteFecha = new Date(evento.fecha.limiteConfirmacionIso);
+
+const telefonoWa = (t: string | null) => {
+  let tel = (t ?? '').replace(/[^\d]/g, '');
+  if (tel.length === 9 && tel.startsWith('9')) tel = `51${tel}`;
+  return tel;
+};
+
+/** Pendiente, ya con invitación enviada, con teléfono y sin recordatorio reciente. */
+function porRecordar(inv: Invitado, ahora = Date.now()) {
+  if (inv.estado !== 'pendiente' || inv.envios === 0 || !telefonoWa(inv.telefono)) return false;
+  return !inv.recordadoEn || ahora - inv.recordadoEn.getTime() >= DIAS_ENTRE_RECORDATORIOS * MS_DIA;
+}
+
+function mensajeRecordatorio(inv: Invitado) {
+  const diasRestantes = Math.ceil((limiteFecha.getTime() - Date.now()) / MS_DIA);
+  const ultimo = inv.recordatorios >= 2 || diasRestantes <= DIAS_ULTIMO_AVISO;
+  const cuerpo = ultimo
+    ? `Estamos cerrando la lista de nuestra boda. ¿Nos confirmas antes del ${limiteTexto} si podrás acompañarnos? ` +
+      `Si no recibimos respuesta, entenderemos que no podrás asistir. ¡Gracias por ayudarnos a organizar todo! 🙏`
+    : `Te escribimos para recordarte que aún no hemos recibido tu confirmación. ¿Nos avisas si podrás acompañarnos? ` +
+      `Confirmar toma solo un minuto y nos ayuda mucho a organizar todo 💛`;
+  return (
+    `Hola *${inv.nombre.trim()}* 👋\n\n` +
+    `${cuerpo}\n\n` +
+    `💌 *Confirma aquí:*\n` +
+    `${enlaceDe(inv.slug)}\n\n` +
+    `Con mucho cariño,\n` +
+    `*Luis Ángel & Minda Loren*`
+  );
+}
+
+/** Abre WhatsApp con el recordatorio y registra el aviso. Debe llamarse desde un clic. */
+function recordar(inv: Invitado) {
+  const tel = telefonoWa(inv.telefono);
+  const texto = encodeURIComponent(mensajeRecordatorio(inv));
+  window.open(tel ? `https://wa.me/${tel}?text=${texto}` : `https://wa.me/?text=${texto}`, '_blank', 'noopener');
+  return marcarRecordado(inv).catch(() => { /* WhatsApp ya se abrió igual */ });
+}
+
 export function Invitados() {
   const [lista, setLista] = useState<Invitado[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -53,6 +101,7 @@ export function Invitados() {
   const [filtroEstado, setFiltroEstado] = useState<'todos' | Estado>('todos');
   const [filtroGrupo, setFiltroGrupo] = useState('todos');
   const [soloSinEnviar, setSoloSinEnviar] = useState(false);
+  const [soloPorRecordar, setSoloPorRecordar] = useState(false);
   const [filaAbierta, setFilaAbierta] = useState<string | null>(null);
   const [gruposAbiertos, setGruposAbiertos] = useState<Set<string>>(new Set());
   const [mostrarAlta, setMostrarAlta] = useState(false);
@@ -91,10 +140,11 @@ export function Invitados() {
       if (filtroEstado !== 'todos' && i.estado !== filtroEstado) return false;
       if (filtroGrupo === SIN_GRUPO ? i.grupo != null : filtroGrupo !== 'todos' && i.grupo !== filtroGrupo) return false;
       if (soloSinEnviar && i.envios > 0) return false;
+      if (soloPorRecordar && !porRecordar(i)) return false;
       if (!q) return true;
       return sinTildes(i.nombre).includes(q) || sinTildes(i.grupo ?? '').includes(q);
     });
-  }, [lista, busqueda, filtroEstado, filtroGrupo, soloSinEnviar]);
+  }, [lista, busqueda, filtroEstado, filtroGrupo, soloSinEnviar, soloPorRecordar]);
 
   // Agrupadas para que 400 invitaciones sean navegables: una sección
   // colapsable por `grupo`, con su propio conteo, en vez de una lista plana.
@@ -114,7 +164,7 @@ export function Invitados() {
   // Con búsqueda o filtro activo no tiene sentido que el usuario tenga que
   // abrir cada grupo a mano para ver sus propios resultados.
   const filtrosActivos =
-    busqueda.trim() !== '' || filtroEstado !== 'todos' || filtroGrupo !== 'todos' || soloSinEnviar;
+    busqueda.trim() !== '' || filtroEstado !== 'todos' || filtroGrupo !== 'todos' || soloSinEnviar || soloPorRecordar;
 
   const alternarGrupo = (g: string) =>
     setGruposAbiertos((prev) => {
@@ -132,6 +182,10 @@ export function Invitados() {
       pendientes: lista.filter((i) => i.estado === 'pendiente').length,
       declinados: lista.filter((i) => i.estado === 'declinado').length,
       sinEnviar: lista.filter((i) => i.envios === 0).length,
+      porRecordar: lista.filter((i) => porRecordar(i)).length,
+      pendientesSinTelefono: lista.filter(
+        (i) => i.estado === 'pendiente' && i.envios > 0 && !telefonoWa(i.telefono),
+      ).length,
     };
   }, [lista]);
 
@@ -146,7 +200,24 @@ export function Invitados() {
         <Cifra valor={resumen.pendientes} etiqueta="pendientes" />
         <Cifra valor={resumen.declinados} etiqueta="no asisten" tono="alerta" />
         <Cifra valor={resumen.sinEnviar} etiqueta="sin enviar" tono="alerta" />
+        <Cifra valor={resumen.porRecordar} etiqueta="por recordar" tono="alerta" />
       </div>
+
+      {resumen.porRecordar > 0 && (
+        <div class="fila__enlinea">
+          <span class="fila__enlinea-texto">
+            <strong>{resumen.porRecordar}</strong> {resumen.porRecordar === 1 ? 'invitado pendiente' : 'invitados pendientes'} por
+            recordar. Cierre de confirmaciones: {limiteTexto}.
+            {resumen.pendientesSinTelefono > 0 && ` (${resumen.pendientesSinTelefono} sin teléfono, no entran en la cola.)`}
+          </span>
+          <button
+            class="btn btn--principal btn--pequeno"
+            onClick={() => recordar(lista.find((i) => porRecordar(i))!)}
+          >
+            Recordar al siguiente
+          </button>
+        </div>
+      )}
 
       <div class="controles">
         <input
@@ -183,6 +254,14 @@ export function Invitados() {
             onChange={(e) => setSoloSinEnviar((e.target as HTMLInputElement).checked)}
           />
           Sin enviar
+        </label>
+        <label class="controles__casilla">
+          <input
+            type="checkbox"
+            checked={soloPorRecordar}
+            onChange={(e) => setSoloPorRecordar((e.target as HTMLInputElement).checked)}
+          />
+          Por recordar
         </label>
         {!filtrosActivos && porGrupo.length > 1 && (
           <button
@@ -348,10 +427,7 @@ function Fila({
   const enviar = async () => {
     // Se abre WhatsApp y se marca. No hay forma de saber si llegó a enviarse:
     // por eso existe "Desmarcar".
-    let tel = (inv.telefono ?? '').replace(/[^\d]/g, '');
-    if (tel.length === 9 && tel.startsWith('9')) {
-      tel = `51${tel}`;
-    }
+    const tel = telefonoWa(inv.telefono);
     const url = tel
       ? `https://wa.me/${tel}?text=${encodeURIComponent(mensajeWhatsApp(inv))}`
       : `https://wa.me/?text=${encodeURIComponent(mensajeWhatsApp(inv))}`;
@@ -372,6 +448,11 @@ function Fila({
           {inv.envios > 0 && (
             <span class="fila__enviado" title={`Enviado ${inv.envios} ${inv.envios === 1 ? 'vez' : 'veces'}, último el ${fechaCorta(inv.enviadoEn)}`}>
               ✓ enviado{inv.envios > 1 ? ` ×${inv.envios}` : ''}
+            </span>
+          )}
+          {inv.recordatorios > 0 && (
+            <span class="fila__enviado" title={`Recordado ${inv.recordatorios} ${inv.recordatorios === 1 ? 'vez' : 'veces'}, último el ${fechaCorta(inv.recordadoEn)}`}>
+              🔔 recordado{inv.recordatorios > 1 ? ` ×${inv.recordatorios}` : ''}
             </span>
           )}
         </span>
@@ -484,16 +565,20 @@ function Fila({
                 </button>
               )}
               <button class="btn btn--pequeno" onClick={() => setEditando(true)}>Editar</button>
-              {inv.envios > 0 && (
+              {inv.estado === 'pendiente' && inv.envios > 0 && (
+                <button class="btn btn--pequeno" disabled={ocupado} onClick={() => conBloqueo(() => recordar(inv))}>
+                  {inv.recordatorios > 0 ? 'Recordar de nuevo' : 'Recordar'} por WhatsApp
+                </button>
+              )}
+              {inv.recordatorios > 0 && (
                 <button
                   class="btn btn--pequeno btn--fantasma"
                   disabled={ocupado}
-                  onClick={() => conBloqueo(() => desmarcarEnviado(inv.slug))}
+                  onClick={() => conBloqueo(() => desmarcarRecordado(inv))}
                 >
-                  Desmarcar envío
+                  Desmarcar recordatorio
                 </button>
               )}
-              <button class="btn btn--pequeno" onClick={() => setEditando(true)}>Editar</button>
 
               {inv.estado === 'pendiente' ? (
                 <>

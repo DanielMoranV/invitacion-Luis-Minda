@@ -52,6 +52,8 @@ export interface Invitado {
   confirmadoEn: Date | null;
   enviadoEn: Date | null;
   envios: number;
+  recordadoEn: Date | null;
+  recordatorios: number;
   conRegalo: boolean | null;
 }
 
@@ -86,6 +88,8 @@ function aInvitado(id: string, d: Record<string, any>): Invitado {
     enviadoEn: fecha(d.enviadoEn),
     // Los documentos creados antes de existir el campo no lo tienen.
     envios: Number(d.envios ?? 0),
+    recordadoEn: fecha(d.recordadoEn),
+    recordatorios: Number(d.recordatorios ?? 0),
     conRegalo: typeof d.conRegalo === 'boolean' ? d.conRegalo : null,
   };
 }
@@ -215,6 +219,22 @@ export async function marcarEnviado(inv: Invitado) {
 /** Deshace la marca: abrieron WhatsApp pero no llegaron a enviar. */
 export async function desmarcarEnviado(slug: string) {
   await updateDoc(documento(slug), { enviadoEn: null, envios: 0 });
+}
+
+/** Marca que se abrió WhatsApp con el recordatorio. Suma al contador. */
+export async function marcarRecordado(inv: Invitado) {
+  await updateDoc(documento(inv.slug), {
+    recordadoEn: serverTimestamp(),
+    recordatorios: inv.recordatorios + 1,
+  });
+}
+
+/** Deshace la marca del último recordatorio: abrieron WhatsApp pero no lo enviaron. */
+export async function desmarcarRecordado(inv: Invitado) {
+  await updateDoc(documento(inv.slug), {
+    recordadoEn: null,
+    recordatorios: Math.max(inv.recordatorios - 1, 0),
+  });
 }
 
 /** Confirmación registrada a mano, por quien avisó de viva voz. */
